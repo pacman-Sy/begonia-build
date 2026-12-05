@@ -1,0 +1,117 @@
+name: begonia-lineage20
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label (needs >=150GB disk / >=32GB RAM for a full ROM; free runners will fail on disk)"
+        default: "ubuntu-latest"
+        required: false
+      device:
+        description: "Codename"
+        default: "begonia"
+        required: false
+
+concurrency:
+  group: begonia-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ROM: ${{ github.workspace }}/rom
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  USE_CCACHE: "1"
+  WITH_DEXPREOPT: "false"
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 350
+    steps:
+      - name: Disk headroom
+        run: |
+          echo "== before =="; df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo apt-get purge -y '^dotnet-.*' '^llvm-.*' '^temurin-.*' || true
+          sudo apt-get autoremove -y || true
+          echo "== after =="; df -h /
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            git curl python3 openjdk-17-jdk-headless bc bison build-essential ccache \
+            flex g++-multilib gcc-multilib gperf lib32z1-dev libc6-dev-i386 libelf-dev \
+            libssl-dev libxml2-utils lzop rsync unzip zip zlib1g-dev jq zstd \
+            imagemagick libbz2-dev libreadline-dev liblz4-tool libncurses-dev \
+            libsdl1.2-dev pngcrush schedtool squashfs-tools xsltproc dos2unix git-lfs
+          sudo curl -s https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+          sudo chmod +x /usr/local/bin/repo
+          git lfs install --system
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-begonia-${{ github.run_id }}
+          restore-keys: ccache-begonia-
+
+      - name: Sync
+        run: |
+          set -euo pipefail
+          ccache -M 20G
+          mkdir -p "$ROM" && cd "$ROM"
+          git config --global user.name "ci-builder"
+          git config --global user.email "ci@local"
+          git config --global http.postBuffer 1073741824
+          repo init --depth=1 -u https://github.com/LineageOS/android.git -b lineage-20.0
+          repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+
+      - name: Device trees
+        run: |
+          set -euo pipefail
+          cd "$ROM"
+          O=https://github.com/begonia-dev
+          git clone --depth=1 -b 13.0 $O/android_device_redmi_begonia          device/redmi/begonia
+          git clone --depth=1 -b 13.0 $O/android_kernel_xiaomi_mt6785          kernel/xiaomi/mt6785
+          git clone --depth=1 -b 13.0 $O/android_hardware_mediatek             hardware/mediatek
+          git clone --depth=1 -b 13.0 $O/android_vendor_redmi_begonia          vendor/redmi/begonia
+          git clone --depth=1 -b 13.0 $O/android_vendor_redmi_begonia-ims      vendor/redmi/begonia-ims
+          git clone --depth=1 -b 13.0 $O/android_packages_apps_RevampedFMRadio packages/apps/RevampedFMRadio
+          repo manifest -r -o /tmp/manifest-pinned.xml || true
+          cat /tmp/manifest-pinned.xml | head -20 || true
+
+      - name: Build
+        run: |
+          set -eo pipefail
+          cd "$ROM"
+          source build/envsetup.sh
+          breakfast lineage_begonia
+          echo "== boot =="
+          m bootimage -j"$(nproc)"
+          m dtboimage -j"$(nproc)"
+          echo "== system =="
+          m systemimage -j"$(nproc)"
+          echo "== vendor =="
+          m vendorimage -j"$(nproc)"
+          m productimage -j"$(nproc)" || true
+          echo "== package =="
+          m otapackage -j"$(nproc)" || m bacon -j"$(nproc)"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: begonia-lineage20-${{ github.run_id }}
+          path: |
+            rom/out/target/product/begonia/*.zip
+            rom/out/target/product/begonia/boot.img
+            rom/out/target/product/begonia/dtbo.img
+            rom/out/target/product/begonia/system.img
+            rom/out/target/product/begonia/vendor.img
+            /tmp/manifest-pinned.xml
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Disk report
+        if: always()
+        run: df -h /
