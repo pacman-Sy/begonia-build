@@ -103,20 +103,26 @@ jobs:
           echo "== package =="
           m otapackage -j"$(nproc)" || m bacon -j"$(nproc)"
 
-      - name: Upload artifacts
+      - name: Upload to gofile
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: begonia-lineage20-${{ github.run_id }}
-          # artifact storage on Free is 500 MB -- ship the OTA zip and boot, not the raw images
-          path: |
-            rom/out/target/product/begonia/lineage-*.zip
-            rom/out/target/product/begonia/boot.img
-            rom/out/target/product/begonia/dtbo.img
-            /tmp/manifest-pinned.xml
-          retention-days: 3
-          compression-level: 0
-          if-no-files-found: warn
+        env:
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        run: |
+          set -uo pipefail
+          SERVER=$(curl -s https://api.gofile.io/servers | jq -r '.data.servers[0].name')
+          echo "gofile server: $SERVER"
+          OUT=rom/out/target/product/begonia
+          shopt -s nullglob
+          for f in "$OUT"/lineage-*.zip "$OUT"/boot.img "$OUT"/dtbo.img /tmp/manifest-pinned.xml; do
+            [ -f "$f" ] || continue
+            echo "uploading $f ($(du -h "$f" | cut -f1))"
+            ARGS=(-s -F "file=@$f")
+            [ -n "${GOFILE_TOKEN:-}" ] && ARGS+=(-F "token=$GOFILE_TOKEN")
+            RESP=$(curl "${ARGS[@]}" "https://$SERVER.gofile.io/contents/uploadfile")
+            PAGE=$(echo "$RESP" | jq -r '.data.downloadPage // "UPLOAD_FAILED"')
+            echo "$(basename "$f") -> $PAGE"
+            echo "| $(basename "$f") | $PAGE |" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Disk report
         if: always()
