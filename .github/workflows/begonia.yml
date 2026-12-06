@@ -94,6 +94,25 @@ jobs:
           repo manifest -r -o /tmp/manifest-pinned.xml || true
           cat /tmp/manifest-pinned.xml | head -20 || true
 
+      - name: Patch tree/soong mismatch
+        run: |
+          set -euo pipefail
+          cd "$ROM"
+          # LineageOS's soong fork (lineage-20.0) never registered the csuite_test
+          # module type that AOSP art r75 declares; drop the 4-line block so the
+          # module graph parses. It is a test module, not part of a device build.
+          f=art/test/Android.bp
+          if grep -q '^csuite_test {' "$f"; then
+            awk '
+              /^csuite_test \{/ { skip=1; next }
+              skip && /^\}/     { skip=0; next }
+              !skip             { print }
+            ' "$f" > "$f.patched"
+            mv "$f.patched" "$f"
+            echo "removed csuite_test block from $f"
+          fi
+          grep -c csuite_test "$f" || echo "no csuite_test left"
+
       - name: Free space for out
         run: |
           # .repo carries the git object stores; worktrees stay buildable without it
