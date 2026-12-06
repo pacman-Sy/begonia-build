@@ -1,0 +1,27 @@
+name: heartbeat
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "how long to stay alive (1 tick / 30s)"
+        default: "60"
+        required: false
+
+jobs:
+  pulse:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: pulse
+        run: |
+          M=${{ inputs.minutes }}
+          echo "start $(date -u +%H:%M:%S) pid=$$ lasting ${M}m"
+          for i in $(seq 1 $((M*2))); do
+            printf '%s tick=%s mem=%sM/%sM avail=%sM disk_avail=%s\n' \
+              "$(date -u +%H:%M:%S)" "$i" \
+              "$(free -m | awk 'NR==2{print $3}')" "$(free -m | awk 'NR==2{print $2}')" \
+              "$(free -m | awk 'NR==2{print $7}')" "$(df -h / | awk 'NR==2{print $4}')"
+            sleep 30
+          done
+          echo "heartbeat survived ${M}m"
