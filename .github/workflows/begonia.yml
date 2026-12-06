@@ -31,16 +31,15 @@ jobs:
       - name: Disk headroom
         run: |
           echo "== before =="; df -h /
+          # rm -rf only. No apt purge/autoremove: removing distro packages can strip
+          # libraries the runner agent links against, and a dead agent looks exactly
+          # like "runner has received a shutdown signal" at a random minute.
           sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc \
             /usr/local/lib/android /opt/hostedtoolcache /usr/share/R /usr/lib/R \
             /opt/microsoft /usr/local/share/boost /opt/google/chrome \
-            /usr/lib/chromium-browser /usr/lib/firefox /opt/pipx /usr/local/go /opt/az || true
-          sudo apt-get purge -y '^dotnet-.*' '^llvm-.*' '^temurin-.*' '^mongodb-.*' || true
-          sudo apt-get autoremove -y || true
+            /usr/lib/chromium-browser /usr/lib/firefox /opt/pipx /opt/az || true
           echo "== after =="; df -h /
           echo "== cpu/mem =="; nproc; free -m
-          # image already ships 3G of swap on /swapfile; GOMEMLIMIT covers the rest,
-          # and every extra swap byte is disk the build needs
           sudo swapon --show || true
 
       - name: Toolchain
@@ -202,7 +201,7 @@ jobs:
           GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
         run: |
           set -uo pipefail
-          SERVER=$(curl -s https://api.gofile.io/servers | jq -r '.data.servers[0].name')
+          SERVER=$(curl -s --max-time 30 https://api.gofile.io/servers | jq -r '.data.servers[0].name')
           echo "gofile server: $SERVER"
           OUT=rom/out/target/product/begonia
           shopt -s nullglob
@@ -211,7 +210,7 @@ jobs:
             echo "uploading $f ($(du -h "$f" | cut -f1))"
             ARGS=(-s -F "file=@$f")
             [ -n "${GOFILE_TOKEN:-}" ] && ARGS+=(-F "token=$GOFILE_TOKEN")
-            RESP=$(curl "${ARGS[@]}" "https://$SERVER.gofile.io/contents/uploadfile")
+            RESP=$(curl --max-time 600 "${ARGS[@]}" "https://$SERVER.gofile.io/contents/uploadfile")
             PAGE=$(echo "$RESP" | jq -r '.data.downloadPage // "UPLOAD_FAILED"')
             echo "$(basename "$f") -> $PAGE"
             echo "| $(basename "$f") | $PAGE |" >> "$GITHUB_STEP_SUMMARY"
