@@ -108,14 +108,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: begonia-lineage20-${{ github.run_id }}
+          # artifact storage on Free is 500 MB -- ship the OTA zip and boot, not the raw images
           path: |
-            rom/out/target/product/begonia/*.zip
+            rom/out/target/product/begonia/lineage-*.zip
             rom/out/target/product/begonia/boot.img
             rom/out/target/product/begonia/dtbo.img
-            rom/out/target/product/begonia/system.img
-            rom/out/target/product/begonia/vendor.img
             /tmp/manifest-pinned.xml
-          retention-days: 14
+          retention-days: 3
+          compression-level: 0
           if-no-files-found: warn
 
       - name: Disk report
