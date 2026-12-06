@@ -5,7 +5,7 @@ on:
     inputs:
       runner:
         description: "Runner label (needs >=150GB disk / >=32GB RAM for a full ROM; free runners will fail on disk)"
-        default: "ubuntu-latest"
+        default: "ubuntu-22.04"
         required: false
       device:
         description: "Codename"
@@ -129,6 +129,7 @@ jobs:
           # hard and make GC work earlier, otherwise the container gets killed mid-parse
           export GOMEMLIMIT=5GiB
           export GOGC=40
+          echo "GOMEMLIMIT=$GOMEMLIMIT GOGC=$GOGC"
           free -m
           # one target graph, one soong config pass -- bacon pulls every image the OTA needs
           m --skip-soong-tests -j"$(nproc)" bacon
