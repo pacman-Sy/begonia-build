@@ -95,9 +95,13 @@ jobs:
           rm -rf "$ROM/.repo"
           # per-project .git dirs are another ~20G; no build step needs history
           find "$ROM" -name .git -type d -prune -exec rm -rf {} + 2>/dev/null || true
+          # trees outside a device build's graph: cts/pdk/sdk/dev/test/qemu-kernel
+          rm -rf "$ROM/cts" "$ROM/pdk" "$ROM/sdk" "$ROM/development" "$ROM/test" \
+                 "$ROM/prebuilts/qemu-kernel" "$ROM/tools/external" 2>/dev/null || true
           ccache -M 8G
           ccache -c >/dev/null 2>&1 || true
           df -h /
+          du -sh "$ROM" 2>/dev/null | tail -1
 
       - name: Build
         run: |
@@ -107,18 +111,16 @@ jobs:
           breakfast begonia
           # soong_build's go heap is the spike that kills this runner; cap it and lean on swap
           export GOMEMLIMIT=8GiB
-          # soong's bootstrap go self-tests cost time and memory we don't need
-          M="m --skip-soong-tests -j$(nproc)"
-          echo "== boot =="
-          $M bootimage
-          $M dtboimage
-          echo "== system =="
-          $M systemimage
-          echo "== vendor =="
-          $M vendorimage
-          $M productimage || true
-          echo "== package =="
-          $M otapackage || $M bacon
+          # one target graph, one soong config pass -- bacon pulls every image the OTA needs
+          m --skip-soong-tests -j"$(nproc)" bacon
+
+      - name: Diagnostics
+        if: always()
+        run: |
+          df -h / || true
+          free -m || true
+          sudo dmesg -T 2>/dev/null | tail -25 || true
+          ls -lh "$ROM/out/target/product/begonia" 2>/dev/null | tail -25 || true
 
       - name: Upload to gofile
         if: always()
