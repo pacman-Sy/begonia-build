@@ -80,7 +80,10 @@ jobs:
           cd "$ROM"
           O=https://github.com/begonia-dev
           git clone --depth=1 -b 13.0 $O/android_device_redmi_begonia          device/redmi/begonia
-          git clone --depth=1 -b 13.0 $O/android_kernel_xiaomi_mt6785          kernel/xiaomi/mt6785
+          # prebuilt mt6785 kernel 4.14.336 (Image + dtb.img + dtbo.img + .ko).
+          # Same 4.14 line as the 13.0 source tree (4.14.326), so it boots on
+          # lineage-20 userspace and removes the whole arm64 kernel compile.
+          git clone --depth=1 -b 14.0 $O/android_device_redmi_begonia-kernel   device/redmi/begonia-kernel
           git clone --depth=1 -b 13.0 $O/android_hardware_mediatek             hardware/mediatek
           # BoardConfig.mk:150 includes device/mediatek/sepolicy/SEPolicy.mk
           git clone --depth=1 -b 13.0 $O/android_device_mediatek_sepolicy     device/mediatek/sepolicy
@@ -108,6 +111,28 @@ jobs:
             echo "removed csuite_test block from $f"
           fi
           grep -c csuite_test "$f" || echo "no csuite_test left"
+
+      - name: Wire prebuilt kernel
+        run: |
+          set -euo pipefail
+          cd "$ROM"
+          # BoardConfigKernel.mk/Kernel.mk in begonia-kernel are written to be
+          # included from the device tree; nothing in the 13.0 tree includes them.
+          # Append after the vendor include so their := assignments win.
+          bc=device/redmi/begonia/BoardConfig.mk
+          if ! grep -q 'begonia-kernel' "$bc"; then
+            {
+              echo ''
+              echo '# prebuilt mt6785 kernel -- skips TARGET_KERNEL_SOURCE build'
+              echo 'include device/redmi/begonia-kernel/BoardConfigKernel.mk'
+            } >> "$bc"
+          fi
+          dm=device/redmi/begonia/device.mk
+          if ! grep -q 'begonia-kernel/kernel.mk' "$dm"; then
+            printf '\n# prebuilt kernel Image/dtb/modules\n$(call inherit-product, device/redmi/begonia-kernel/kernel.mk)\n' >> "$dm"
+          fi
+          tail -3 "$bc"; tail -3 "$dm"
+          ls -lh device/redmi/begonia-kernel/Image device/redmi/begonia-kernel/dtb.img device/redmi/begonia-kernel/dtbo.img
 
       - name: Free space for out
         run: |
