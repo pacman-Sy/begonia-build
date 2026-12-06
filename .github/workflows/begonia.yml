@@ -42,7 +42,7 @@ jobs:
             git curl python3 openjdk-17-jdk-headless bc bison build-essential ccache \
             flex g++-multilib gcc-multilib gperf lib32z1-dev libc6-dev-i386 libelf-dev \
             libssl-dev libxml2-utils lzop rsync unzip zip zlib1g-dev jq zstd \
-            imagemagick libbz2-dev libreadline-dev liblz4-tool libncurses-dev \
+            imagemagick libbz2-dev libreadline-dev lz4 libncurses-dev \
             libsdl1.2-dev pngcrush schedtool squashfs-tools xsltproc dos2unix git-lfs
           sudo curl -s https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod +x /usr/local/bin/repo
@@ -79,6 +79,12 @@ jobs:
           git clone --depth=1 -b 13.0 $O/android_packages_apps_RevampedFMRadio packages/apps/RevampedFMRadio
           repo manifest -r -o /tmp/manifest-pinned.xml || true
           cat /tmp/manifest-pinned.xml | head -20 || true
+
+      - name: Free space for out
+        run: |
+          # .repo carries the git object stores; worktrees stay buildable without it
+          rm -rf "$ROM/.repo"
+          df -h /
 
       - name: Build
         run: |
