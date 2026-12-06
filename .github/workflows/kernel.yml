@@ -42,13 +42,22 @@ jobs:
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image.gz 2>&1 | tail -40
           ls -la out/arch/arm64/boot/
 
-      - name: Upload
+      - name: Upload to gofile
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: begonia-kernel-${{ github.run_id }}
-          path: |
-            kernel/out/arch/arm64/boot/Image.gz
-            kernel/out/arch/arm64/boot/Image
-          retention-days: 14
-          if-no-files-found: warn
+        env:
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        run: |
+          set -uo pipefail
+          SERVER=$(curl -s https://api.gofile.io/servers | jq -r '.data.servers[0].name')
+          echo "gofile server: $SERVER"
+          shopt -s nullglob
+          for f in kernel/out/arch/arm64/boot/Image.gz kernel/out/arch/arm64/boot/Image; do
+            [ -f "$f" ] || continue
+            echo "uploading $f ($(du -h "$f" | cut -f1))"
+            ARGS=(-s -F "file=@$f")
+            [ -n "${GOFILE_TOKEN:-}" ] && ARGS+=(-F "token=$GOFILE_TOKEN")
+            RESP=$(curl "${ARGS[@]}" "https://$SERVER.gofile.io/contents/uploadfile")
+            PAGE=$(echo "$RESP" | jq -r '.data.downloadPage // "UPLOAD_FAILED"')
+            echo "$(basename "$f") -> $PAGE"
+            echo "| $(basename "$f") | $PAGE |" >> "$GITHUB_STEP_SUMMARY"
+          done
