@@ -38,8 +38,13 @@ jobs:
           set -eo pipefail
           export PATH="$PWD/clang/bin:$PATH"
           cd kernel
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- begonia_user_defconfig
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image.gz 2>&1 | tail -40
+          # 4.14 backport: CC must be explicit or Kconfig falls back to $(CROSS_COMPILE)gcc
+          export CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu-
+          echo "-- probe --"
+          printf 'int x;\n' | clang -fstack-protector-strong -x c -c - -o /dev/null && echo "stack-protector OK"
+          which -a clang
+          make O=out ARCH=arm64 LLVM_IAS=1 begonia_user_defconfig
+          make O=out ARCH=arm64 LLVM_IAS=1 -j"$(nproc)" Image.gz 2>&1 | tail -40
           ls -la out/arch/arm64/boot/
 
       - name: Upload to gofile
