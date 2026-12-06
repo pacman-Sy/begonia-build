@@ -35,11 +35,16 @@ jobs:
           sudo apt-get autoremove -y || true
           echo "== after =="; df -h /
           echo "== cpu/mem =="; nproc; free -m
-          # soong_build plus ninja peaks over the 15.6GB this box reports; swap covers the spike
-          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          # image already ships 3G of swap on /swapfile; add a second non-fatal chunk
+          sudo swapon --show || true
+          if [ ! -e /extra-swapfile ]; then
+            sudo fallocate -l 6G /extra-swapfile \
+              || sudo dd if=/dev/zero of=/extra-swapfile bs=1M count=6144 status=none \
+              || echo "swap alloc failed, continuing"
+            sudo chmod 600 /extra-swapfile 2>/dev/null || true
+            sudo mkswap /extra-swapfile 2>/dev/null || true
+            sudo swapon /extra-swapfile 2>/dev/null || echo "swapon skipped"
+          fi
           free -m
 
       - name: Toolchain
