@@ -156,25 +156,36 @@ jobs:
           breakfast begonia
           # soong_build is the single biggest heap on this 16GB box: cap the go heap
           # hard and make GC work earlier, otherwise the runner gets killed mid-parse
-          export GOMEMLIMIT=5GiB
+          export GOMEMLIMIT=4GiB
           export GOGC=40
           case "${TARGET:-images}" in
             images) GOALS="bootimage dtboimage recoveryimage" ;;
             bacon)  GOALS="bacon" ;;
             *)      GOALS="$TARGET" ;;
           esac
-          echo "GOMEMLIMIT=$GOMEMLIMIT GOGC=$GOGC TARGET=$GOALS"
+          CORES=$(nproc); J=$(( CORES > 2 ? CORES - 1 : 1 ))
+          echo "GOMEMLIMIT=$GOMEMLIMIT GOGC=$GOGC TARGET=$GOALS CORES=$CORES J=$J"
           free -m
-          # 20s sampler: a preempted runner still leaves the last memory/disk line in the log
+          SAMPLER=/tmp/sampler.log
+          : > "$SAMPLER"
+          # 20s sampler + 1s guard: a preempted runner still leaves the last memory/disk
+          # line on the log, and the guard names the highest RSS before the OOM killer does
           ( while true; do
-              printf '%s ' "$(date -u +%H:%M:%S)"
-              free -m | awk 'NR==2{printf "mem used=%sM avail=%sM ",$3,$7}'
-              df -h / | awk 'NR==2{printf "disk used=%s avail=%s\n",$3,$4}'
+              A=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+              printf '%s mem_used=%sM avail=%sM load=%s disk_avail=%s top=%s\n' \
+                "$(date -u +%H:%M:%S)" \
+                "$(free -m | awk 'NR==2{print $3}')" "$A" \
+                "$(awk '{print $1}' /proc/loadavg)" \
+                "$(df -h / | awk 'NR==2{print $4}')" \
+                "$(ps -eo rss,comm --sort=-rss | awk 'NR==2{printf "%s:%dM",$2,$1/1024}')" >> "$SAMPLER"
               sleep 20
             done ) &
-          SAMPLER=$!
-          trap 'kill $SAMPLER 2>/dev/null || true' EXIT
-          m --skip-soong-tests -j"$(nproc)" $GOALS
+          SAMPLER_PID=$!
+          # SIGTERM from the runner lands here before the step is torn down: dump the tail
+          trap 'echo "=== SIGTERM: sampler tail ==="; tail -30 "$SAMPLER"; kill $SAMPLER_PID 2>/dev/null || true' TERM
+          m --skip-soong-tests -j"$J" $GOALS
+          kill $SAMPLER_PID 2>/dev/null || true
+          tail -20 "$SAMPLER"
           ls -lh out/target/product/begonia/*.img out/target/product/begonia/*.zip 2>/dev/null || true
 
       - name: Diagnostics
