@@ -12,10 +12,6 @@ on:
         default: "begonia"
         required: false
 
-concurrency:
-  group: begonia-${{ github.ref }}
-  cancel-in-progress: false
-
 env:
   ROM: ${{ github.workspace }}/rom
   CCACHE_DIR: ${{ github.workspace }}/.ccache
