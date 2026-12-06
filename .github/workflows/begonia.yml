@@ -74,6 +74,8 @@ jobs:
           git clone --depth=1 -b 13.0 $O/android_device_redmi_begonia          device/redmi/begonia
           git clone --depth=1 -b 13.0 $O/android_kernel_xiaomi_mt6785          kernel/xiaomi/mt6785
           git clone --depth=1 -b 13.0 $O/android_hardware_mediatek             hardware/mediatek
+          # BoardConfig.mk:150 includes device/mediatek/sepolicy/SEPolicy.mk
+          git clone --depth=1 -b 13.0 $O/android_device_mediatek_sepolicy     device/mediatek/sepolicy
           git clone --depth=1 -b 13.0 $O/android_vendor_redmi_begonia          vendor/redmi/begonia
           git clone --depth=1 -b 13.0 $O/android_vendor_redmi_begonia-ims      vendor/redmi/begonia-ims
           git clone --depth=1 -b 13.0 $O/android_packages_apps_RevampedFMRadio packages/apps/RevampedFMRadio
