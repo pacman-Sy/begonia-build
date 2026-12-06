@@ -35,17 +35,9 @@ jobs:
           sudo apt-get autoremove -y || true
           echo "== after =="; df -h /
           echo "== cpu/mem =="; nproc; free -m
-          # image already ships 3G of swap on /swapfile; add a second non-fatal chunk
+          # image already ships 3G of swap on /swapfile; GOMEMLIMIT covers the rest,
+          # and every extra swap byte is disk the build needs
           sudo swapon --show || true
-          if [ ! -e /extra-swapfile ]; then
-            sudo fallocate -l 6G /extra-swapfile \
-              || sudo dd if=/dev/zero of=/extra-swapfile bs=1M count=6144 status=none \
-              || echo "swap alloc failed, continuing"
-            sudo chmod 600 /extra-swapfile 2>/dev/null || true
-            sudo mkswap /extra-swapfile 2>/dev/null || true
-            sudo swapon /extra-swapfile 2>/dev/null || echo "swapon skipped"
-          fi
-          free -m
 
       - name: Toolchain
         run: |
@@ -119,10 +111,10 @@ jobs:
           rm -rf "$ROM/.repo"
           # per-project .git dirs are another ~20G; no build step needs history
           find "$ROM" -name .git -type d -prune -exec rm -rf {} + 2>/dev/null || true
-          # trees outside a device build's graph: cts/pdk/sdk/dev/test/qemu-kernel
-          rm -rf "$ROM/cts" "$ROM/pdk" "$ROM/sdk" "$ROM/development" "$ROM/test" \
-                 "$ROM/prebuilts/qemu-kernel" "$ROM/tools/external" 2>/dev/null || true
-          ccache -M 8G
+          # trees outside a device build's graph; cts must stay -- Connectivity's cts
+          # tests pull `cts_defaults` from cts/Android.bp at parse time
+          rm -rf "$ROM/pdk" "$ROM/prebuilts/qemu-kernel" 2>/dev/null || true
+          ccache -M 2G
           ccache -c >/dev/null 2>&1 || true
           df -h /
           du -sh "$ROM" 2>/dev/null | tail -1
