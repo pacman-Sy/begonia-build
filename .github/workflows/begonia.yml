@@ -91,7 +91,7 @@ jobs:
           set -eo pipefail
           cd "$ROM"
           source build/envsetup.sh
-          breakfast lineage_begonia
+          breakfast begonia
           echo "== boot =="
           m bootimage -j"$(nproc)"
           m dtboimage -j"$(nproc)"
