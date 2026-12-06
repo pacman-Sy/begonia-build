@@ -98,16 +98,18 @@ jobs:
           cd "$ROM"
           source build/envsetup.sh
           breakfast begonia
+          # soong's bootstrap go self-tests are what kills the runner mid-job; skip them
+          M="m --skip-soong-tests -j$(nproc)"
           echo "== boot =="
-          m bootimage -j"$(nproc)"
-          m dtboimage -j"$(nproc)"
+          $M bootimage
+          $M dtboimage
           echo "== system =="
-          m systemimage -j"$(nproc)"
+          $M systemimage
           echo "== vendor =="
-          m vendorimage -j"$(nproc)"
-          m productimage -j"$(nproc)" || true
+          $M vendorimage
+          $M productimage || true
           echo "== package =="
-          m otapackage -j"$(nproc)" || m bacon -j"$(nproc)"
+          $M otapackage || $M bacon
 
       - name: Upload to gofile
         if: always()
